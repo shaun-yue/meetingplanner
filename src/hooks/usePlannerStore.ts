@@ -2,16 +2,22 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createDefaultConfig, STARTER_LOCATION_IDS } from '../data/defaults';
 import { getLocationById } from '../data/locations';
 import { loadConfigFromStorage, mergeConfigs, saveConfigToStorage } from '../lib/storage';
-import { getTodayIsoInZone } from '../lib/timeEngine';
+import { deduplicateLocationsByTimezone, getTodayIsoInZone } from '../lib/timeEngine';
 import type { LocationEntry, PlannerConfigV1, ThemeMode, TimeFormat, TimezonePreset } from '../types/planner';
-
-export type PlannerStep = 'setup' | 'timetable';
 
 export function usePlannerStore() {
   const [config, setConfig] = useState<PlannerConfigV1>(() => loadConfigFromStorage());
-  const [step, setStep] = useState<PlannerStep>('setup');
   const [dateIso, setDateIso] = useState<string>(() => getTodayIsoInZone());
-  const [locationSlots, setLocationSlots] = useState<string[]>(() => [...STARTER_LOCATION_IDS]);
+  const [locationSlots, setLocationSlots] = useState<string[]>(() => {
+    const initial = loadConfigFromStorage();
+    const firstPreset = initial.presets[0];
+    if (firstPreset && firstPreset.locationIds.length > 0) {
+      const slots = [...firstPreset.locationIds];
+      while (slots.length < 2) slots.push('');
+      return slots;
+    }
+    return [...STARTER_LOCATION_IDS];
+  });
 
   useEffect(() => {
     saveConfigToStorage(config);
@@ -35,6 +41,15 @@ export function usePlannerStore() {
     }
     return entries;
   }, [config.enabledLocationIds]);
+
+  const dropdownLocations = useMemo<LocationEntry[]>(() => {
+    const year = Number(dateIso.slice(0, 4)) || 2026;
+    return deduplicateLocationsByTimezone(
+      enabledLocations,
+      [...locationSlots, ...STARTER_LOCATION_IDS],
+      year
+    );
+  }, [enabledLocations, locationSlots, dateIso]);
 
   const activeLocations = useMemo<LocationEntry[]>(() => {
     const seen = new Set<string>();
@@ -72,6 +87,15 @@ export function usePlannerStore() {
     setLocationSlots((prev) => (prev.length < 12 ? [...prev, ''] : prev));
   }, []);
 
+  const addLocationById = useCallback((locationId: string) => {
+    if (!locationId) return;
+    setLocationSlots((prev) => {
+      const cleaned = prev.filter(Boolean);
+      if (cleaned.includes(locationId) || cleaned.length >= 12) return prev;
+      return [...cleaned, locationId];
+    });
+  }, []);
+
   const removeLocationSlot = useCallback((index: number) => {
     setLocationSlots((prev) => {
       if (prev.length <= 2) {
@@ -80,6 +104,16 @@ export function usePlannerStore() {
         return next;
       }
       return prev.filter((_, idx) => idx !== index);
+    });
+  }, []);
+
+  const removeLocationById = useCallback((locationId: string) => {
+    setLocationSlots((prev) => {
+      const remaining = prev.filter((id) => id !== locationId);
+      while (remaining.length < 2) {
+        remaining.push('');
+      }
+      return remaining;
     });
   }, []);
 
@@ -200,19 +234,20 @@ export function usePlannerStore() {
 
   return {
     config,
-    step,
-    setStep,
     dateIso,
     setDateIso,
     locationSlots,
     setLocationSlots,
     enabledLocationSet,
     enabledLocations,
+    dropdownLocations,
     activeLocations,
     matchingPresetId,
     setSlotValue,
     addLocationSlot,
+    addLocationById,
     removeLocationSlot,
+    removeLocationById,
     moveLocationSlot,
     applyPreset,
     savePreset,

@@ -7,31 +7,27 @@ export const STARTER_LOCATION_IDS: string[] = [
   'us-los-angeles',
 ];
 
+/**
+ * Curated major global hubs — each representing a unique timezone/DST schedule
+ * (no duplicate-timezone cities in the default dropdown).
+ */
 export const MAJOR_HUB_LOCATION_IDS: string[] = [
   'australia-melbourne',
   'uk-london',
   'us-new-york',
   'us-los-angeles',
-  'australia-sydney',
   'australia-brisbane',
   'australia-adelaide',
-  'australia-perth',
   'nz-auckland',
   'japan-tokyo',
   'singapore-singapore',
-  'hong-kong',
   'india-bengaluru',
   'uae-dubai',
+  'south-africa-johannesburg',
   'france-paris',
-  'germany-berlin',
-  'netherlands-amsterdam',
-  'switzerland-zurich',
-  'canada-toronto',
+  'brazil-sao-paulo',
   'us-chicago',
   'us-denver',
-  'us-san-francisco',
-  'brazil-sao-paulo',
-  'south-africa-johannesburg',
   'utc',
 ];
 
@@ -46,7 +42,6 @@ export const DEFAULT_PRESETS: TimezonePreset[] = [
     name: 'APAC + US West',
     locationIds: [
       'australia-melbourne',
-      'australia-sydney',
       'japan-tokyo',
       'singapore-singapore',
       'us-los-angeles',

@@ -16,10 +16,12 @@ import {
   formatLocationShort,
   getLocationById,
 } from '../data/locations';
+import { getLocationOffsetPreview, sortLocationsByTimezone } from '../lib/timeEngine';
 import type { LocationEntry, TimezonePreset } from '../types/planner';
 
 interface PresetManagerModalProps {
   isOpen: boolean;
+  dateIso: string;
   presets: TimezonePreset[];
   enabledLocations: LocationEntry[];
   currentLocationIds: string[];
@@ -32,6 +34,7 @@ interface PresetManagerModalProps {
 
 export function PresetManagerModal({
   isOpen,
+  dateIso,
   presets,
   enabledLocations,
   currentLocationIds,
@@ -62,12 +65,8 @@ export function PresetManagerModal({
     if (showAllCitiesInPicker) {
       for (const loc of BUILTIN_LOCATIONS) map.set(loc.id, loc);
     }
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.id === 'utc') return 1;
-      if (b.id === 'utc') return -1;
-      return a.city.localeCompare(b.city);
-    });
-  }, [enabledLocations, showAllCitiesInPicker]);
+    return sortLocationsByTimezone(Array.from(map.values()), dateIso);
+  }, [enabledLocations, showAllCitiesInPicker, dateIso]);
 
   if (!isOpen) return null;
 
@@ -118,21 +117,21 @@ export function PresetManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-4 dark:border-slate-800 dark:bg-slate-800/50">
+        <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-5 py-4 dark:border-neutral-800 dark:bg-neutral-800/50">
           <div className="flex items-center gap-2">
-            <Bookmark className="h-5 w-5 text-[#1d5b96] dark:text-sky-400" />
+            <Bookmark className="h-5 w-5 text-neutral-500 dark:text-neutral-400" />
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
                 Named Timezone Presets
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
                 Save groups of locations to switch between teams or regions in one click.
               </p>
             </div>
@@ -141,7 +140,7 @@ export function PresetManagerModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded-md p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200 cursor-pointer"
+            className="rounded-md p-1.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-200 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -151,13 +150,13 @@ export function PresetManagerModal({
           {editingId ? (
             <form onSubmit={handleSaveEditor} className="space-y-4">
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                <h4 className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
                   {editingId === 'new' ? 'Create New Preset' : 'Edit Preset'}
                 </h4>
                 <button
                   type="button"
                   onClick={() => setEditingId(null)}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+                  className="text-xs font-medium text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200 cursor-pointer"
                 >
                   ← Back to list
                 </button>
@@ -166,7 +165,7 @@ export function PresetManagerModal({
               <div>
                 <label
                   htmlFor="preset-name"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                  className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1"
                 >
                   Preset Name
                 </label>
@@ -176,14 +175,14 @@ export function PresetManagerModal({
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   placeholder="e.g., Core Engineering, APAC + London"
-                  className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#1d5b96] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-sky-500"
+                  className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400"
                   autoFocus
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
                     Locations in Preset ({draftLocationIds.length})
                   </span>
                   {currentLocationIds.filter(Boolean).length > 0 && (
@@ -192,7 +191,7 @@ export function PresetManagerModal({
                       onClick={() =>
                         setDraftLocationIds(Array.from(new Set(currentLocationIds.filter(Boolean))))
                       }
-                      className="text-xs font-medium text-[#1d5b96] hover:underline dark:text-sky-400 cursor-pointer"
+                      className="text-xs font-medium text-neutral-700 hover:underline dark:text-neutral-300 cursor-pointer"
                     >
                       Use current planner locations
                     </button>
@@ -200,11 +199,11 @@ export function PresetManagerModal({
                 </div>
 
                 {draftLocationIds.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  <p className="rounded-lg border border-dashed border-neutral-300 p-4 text-center text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
                     No locations added yet. Pick cities below to add them to this preset.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/60">
+                  <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-neutral-50 dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-950/60">
                     {draftLocationIds.map((id, idx) => {
                       const loc = getLocationById(id);
                       return (
@@ -213,14 +212,14 @@ export function PresetManagerModal({
                           className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 w-4">
+                            <span className="text-xs font-semibold text-neutral-400 dark:text-neutral-500 w-4">
                               {idx + 1}.
                             </span>
-                            <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+                            <span className="truncate font-medium text-neutral-800 dark:text-neutral-200">
                               {loc ? formatLocationLabel(loc) : id}
                             </span>
                             {idx === 0 && (
-                              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#1d5b96] dark:bg-sky-950 dark:text-sky-300">
+                              <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
                                 Anchor
                               </span>
                             )}
@@ -231,7 +230,7 @@ export function PresetManagerModal({
                               type="button"
                               onClick={() => handleMoveDraftCity(idx, 'up')}
                               disabled={idx === 0}
-                              className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                              className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 disabled:opacity-25 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                             >
                               <ArrowUp className="h-3.5 w-3.5" />
                             </button>
@@ -239,7 +238,7 @@ export function PresetManagerModal({
                               type="button"
                               onClick={() => handleMoveDraftCity(idx, 'down')}
                               disabled={idx === draftLocationIds.length - 1}
-                              className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                              className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 disabled:opacity-25 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                             >
                               <ArrowDown className="h-3.5 w-3.5" />
                             </button>
@@ -248,7 +247,7 @@ export function PresetManagerModal({
                               onClick={() =>
                                 setDraftLocationIds((prev) => prev.filter((item) => item !== id))
                               }
-                              className="rounded p-1 text-slate-400 hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 cursor-pointer"
+                              className="rounded p-1 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -264,52 +263,55 @@ export function PresetManagerModal({
                     <select
                       value={cityToAdd}
                       onChange={(e) => setCityToAdd(e.target.value)}
-                      className="flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-[#1d5b96] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-sky-500"
+                      className="flex-1 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-sm text-neutral-900 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400"
                     >
                       <option value="">— Add a city to this preset —</option>
                       {pickerPool
                         .filter((loc) => !draftLocationIds.includes(loc.id))
-                        .map((loc) => (
-                          <option key={loc.id} value={loc.id}>
-                            {formatLocationLabel(loc)}
-                          </option>
-                        ))}
+                        .map((loc) => {
+                          const preview = getLocationOffsetPreview(loc, dateIso);
+                          return (
+                            <option key={loc.id} value={loc.id}>
+                              ({preview.offsetLabel}) {formatLocationLabel(loc)}
+                            </option>
+                          );
+                        })}
                     </select>
                     <button
                       type="button"
                       onClick={handleAddDraftCity}
                       disabled={!cityToAdd}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add
                     </button>
                   </div>
 
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={showAllCitiesInPicker}
                       onChange={(e) => setShowAllCitiesInPicker(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-[#1d5b96] dark:border-slate-600 dark:bg-slate-800"
+                      className="h-3.5 w-3.5 rounded border-neutral-400 accent-neutral-800 dark:border-neutral-600 dark:bg-neutral-800 dark:accent-neutral-200"
                     />
                     Show all built-in global cities (not just curated dropdown list)
                   </label>
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200 dark:border-neutral-800">
                 <button
                   type="button"
                   onClick={() => setEditingId(null)}
-                  className="rounded-md border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 cursor-pointer"
+                  className="rounded-md border border-neutral-300 bg-white px-3.5 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={!draftName.trim() || draftLocationIds.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#1d5b96] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#164775] disabled:opacity-40 dark:bg-sky-600 dark:hover:bg-sky-500 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-neutral-800 disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white cursor-pointer"
                 >
                   <Check className="h-4 w-4" />
                   Save Preset
@@ -319,13 +321,13 @@ export function PresetManagerModal({
           ) : (
             <>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
                   Saved Presets ({presets.length})
                 </span>
                 <button
                   type="button"
                   onClick={startNew}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#1d5b96] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#164775] dark:bg-sky-600 dark:hover:bg-sky-500 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   New Preset
@@ -333,11 +335,11 @@ export function PresetManagerModal({
               </div>
 
               {presets.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                <div className="rounded-lg border border-dashed border-neutral-300 p-8 text-center dark:border-neutral-700">
+                  <p className="text-sm font-medium text-neutral-700 dark:text-neutral-200">
                     No presets saved yet
                   </p>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                     Create a preset group to switch between recurring meeting locations in one click.
                   </p>
                 </div>
@@ -346,11 +348,11 @@ export function PresetManagerModal({
                   {presets.map((preset, idx) => (
                     <li
                       key={preset.id}
-                      className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-950/60"
+                      className="rounded-lg border border-neutral-200 bg-white p-3.5 shadow-2xs dark:border-neutral-800 dark:bg-neutral-950/60"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          <div className="font-semibold text-neutral-900 dark:text-neutral-100">
                             {preset.name}
                           </div>
                           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -359,7 +361,7 @@ export function PresetManagerModal({
                               return (
                                 <span
                                   key={id}
-                                  className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                  className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
                                 >
                                   {loc ? formatLocationShort(loc) : id}
                                 </span>
@@ -375,7 +377,7 @@ export function PresetManagerModal({
                               onApplyPreset(preset.id);
                               onClose();
                             }}
-                            className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-[#1d5b96] hover:bg-blue-100 dark:bg-sky-950 dark:text-sky-300 dark:hover:bg-sky-900 cursor-pointer"
+                            className="rounded-md bg-neutral-200 px-2.5 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-300 dark:bg-neutral-800 dark:text-neutral-100 dark:hover:bg-neutral-700 cursor-pointer"
                           >
                             Load
                           </button>
@@ -384,7 +386,7 @@ export function PresetManagerModal({
                             onClick={() => onMovePreset(preset.id, 'up')}
                             disabled={idx === 0}
                             title="Move up"
-                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                            className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-25 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
@@ -393,7 +395,7 @@ export function PresetManagerModal({
                             onClick={() => onMovePreset(preset.id, 'down')}
                             disabled={idx === presets.length - 1}
                             title="Move down"
-                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-25 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                            className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-25 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
@@ -401,7 +403,7 @@ export function PresetManagerModal({
                             type="button"
                             onClick={() => startEdit(preset)}
                             title="Edit preset"
-                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                            className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -409,7 +411,7 @@ export function PresetManagerModal({
                             type="button"
                             onClick={() => handleDuplicate(preset)}
                             title="Duplicate preset"
-                            className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                            className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
@@ -417,7 +419,7 @@ export function PresetManagerModal({
                             type="button"
                             onClick={() => onDeletePreset(preset.id)}
                             title="Delete preset"
-                            className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/60 dark:hover:text-rose-400 cursor-pointer"
+                            className="rounded p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

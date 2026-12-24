@@ -10,68 +10,70 @@ import type { TimetableRow } from './types/planner';
 
 export function App() {
   const store = usePlannerStore();
+  const [isModifyOpen, setIsModifyOpen] = useState(false);
   const [isPresetsOpen, setIsPresetsOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState<TimetableRow | null>(null);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen flex flex-col bg-neutral-100 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
       <Header
-        step={store.step}
         theme={store.config.preferences.theme}
-        enabledCityCount={store.config.enabledLocationIds.length}
+        dateIso={store.dateIso}
+        enabledLocations={store.dropdownLocations}
+        activeLocationIds={store.activeLocations.map((l) => l.id)}
         presetCount={store.config.presets.length}
+        presets={store.config.presets}
+        matchingPresetId={store.matchingPresetId}
+        timeFormat={store.config.preferences.timeFormat}
+        showUtcColumn={store.config.preferences.showUtcColumn}
+        onAddLocation={store.addLocationById}
+        onApplyPreset={store.applyPreset}
+        onChangeTimeFormat={store.setTimeFormat}
+        onToggleUtcColumn={store.setShowUtcColumn}
         onToggleTheme={() =>
           store.setTheme(store.config.preferences.theme === 'dark' ? 'light' : 'dark')
         }
-        onGoToSetup={() => store.setStep('setup')}
+        onOpenModify={() => setIsModifyOpen(true)}
         onOpenPresets={() => setIsPresetsOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
-        {store.step === 'setup' ? (
-          <SetupPanel
-            dateIso={store.dateIso}
-            onChangeDate={store.setDateIso}
-            locationSlots={store.locationSlots}
-            enabledLocations={store.enabledLocations}
-            activeLocations={store.activeLocations}
-            presets={store.config.presets}
-            matchingPresetId={store.matchingPresetId}
-            onSlotChange={store.setSlotValue}
-            onAddSlot={store.addLocationSlot}
-            onRemoveSlot={store.removeLocationSlot}
-            onMoveSlot={store.moveLocationSlot}
-            onApplyPreset={store.applyPreset}
-            onSavePreset={(name, locIds) => store.savePreset(name, locIds)}
-            onOpenPresets={() => setIsPresetsOpen(true)}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-            onShowTimetable={() => store.setStep('timetable')}
-          />
-        ) : (
-          <Timetable
-            dateIso={store.dateIso}
-            onChangeDate={store.setDateIso}
-            locations={store.activeLocations}
-            enabledLocationSet={store.enabledLocationSet}
-            presets={store.config.presets}
-            matchingPresetId={store.matchingPresetId}
-            timeFormat={store.config.preferences.timeFormat}
-            showUtcColumn={store.config.preferences.showUtcColumn}
-            onChangeTimeFormat={store.setTimeFormat}
-            onToggleUtcColumn={store.setShowUtcColumn}
-            onApplyPreset={store.applyPreset}
-            onBackToSetup={() => store.setStep('setup')}
-            onSelectRow={(row) => setSelectedRow(row)}
-          />
-        )}
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-3 sm:px-6">
+        <Timetable
+          dateIso={store.dateIso}
+          onChangeDate={store.setDateIso}
+          locations={store.activeLocations}
+          enabledLocationSet={store.enabledLocationSet}
+          timeFormat={store.config.preferences.timeFormat}
+          showUtcColumn={store.config.preferences.showUtcColumn}
+          onRemoveLocation={store.removeLocationById}
+          onCloseUtcColumn={() => store.setShowUtcColumn(false)}
+          onSelectRow={(row) => setSelectedRow(row)}
+        />
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-3 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-        All timezone &amp; DST rules are calculated locally in your browser using IANA timezone data.
-        Settings &amp; presets are saved locally in your browser.
-      </footer>
+      <SetupPanel
+        isOpen={isModifyOpen}
+        dateIso={store.dateIso}
+        onChangeDate={store.setDateIso}
+        locationSlots={store.locationSlots}
+        enabledLocations={store.dropdownLocations}
+        activeLocations={store.activeLocations}
+        presets={store.config.presets}
+        matchingPresetId={store.matchingPresetId}
+        onSlotChange={store.setSlotValue}
+        onAddSlot={store.addLocationSlot}
+        onRemoveSlot={store.removeLocationSlot}
+        onMoveSlot={store.moveLocationSlot}
+        onApplyPreset={store.applyPreset}
+        onSavePreset={(name, locIds) => store.savePreset(name, locIds)}
+        onOpenSettings={() => {
+          setIsModifyOpen(false);
+          setIsSettingsOpen(true);
+        }}
+        onClose={() => setIsModifyOpen(false)}
+      />
 
       <SlotDetailModal
         row={selectedRow}
@@ -82,8 +84,9 @@ export function App() {
 
       <PresetManagerModal
         isOpen={isPresetsOpen}
+        dateIso={store.dateIso}
         presets={store.config.presets}
-        enabledLocations={store.enabledLocations}
+        enabledLocations={store.dropdownLocations}
         currentLocationIds={store.locationSlots}
         onClose={() => setIsPresetsOpen(false)}
         onApplyPreset={store.applyPreset}
@@ -97,6 +100,7 @@ export function App() {
         dateIso={store.dateIso}
         config={store.config}
         enabledLocationSet={store.enabledLocationSet}
+        uniqueDropdownCount={store.dropdownLocations.length}
         onClose={() => setIsSettingsOpen(false)}
         onToggleLocation={store.toggleEnabledLocation}
         onSetEnabledLocations={store.setEnabledLocationIds}

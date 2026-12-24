@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { getLocationById } from '../../data/locations';
-import { formatUtcOffset, generateTimetable, shiftIsoDate } from '../timeEngine';
+import {
+  deduplicateLocationsByTimezone,
+  formatUtcOffset,
+  generateTimetable,
+  shiftIsoDate,
+  sortLocationsByTimezone,
+} from '../timeEngine';
 
 function mustGet(id: string) {
   const loc = getLocationById(id);
@@ -106,5 +112,58 @@ describe('timeEngine', () => {
   it('shifts ISO dates safely across month and year boundaries', () => {
     expect(shiftIsoDate('2026-12-31', 1)).toBe('2027-01-01');
     expect(shiftIsoDate('2026-01-01', -1)).toBe('2025-12-31');
+  });
+
+  it('deduplicates cities sharing the same timezone while preserving distinct DST rules', () => {
+    const input = [
+      mustGet('australia-sydney'),
+      mustGet('australia-melbourne'),
+      mustGet('australia-brisbane'),
+      mustGet('us-san-francisco'),
+      mustGet('us-los-angeles'),
+      mustGet('uk-london'),
+      mustGet('utc'),
+      mustGet('france-paris'),
+      mustGet('germany-berlin'),
+    ];
+    const deduped = deduplicateLocationsByTimezone(input, [
+      'australia-melbourne',
+      'uk-london',
+      'us-los-angeles',
+    ]);
+    const ids = deduped.map((l) => l.id);
+
+    expect(ids).toContain('australia-melbourne');
+    expect(ids).not.toContain('australia-sydney');
+    expect(ids).toContain('australia-brisbane'); // no DST -> distinct from Melbourne
+    expect(ids).toContain('us-los-angeles');
+    expect(ids).not.toContain('us-san-francisco');
+    expect(ids).toContain('uk-london');
+    expect(ids).toContain('utc'); // UTC has no DST -> distinct from London
+    expect(ids).toContain('france-paris');
+    expect(ids).not.toContain('germany-berlin');
+  });
+
+  it('sorts locations ascending by UTC offset for the selected date', () => {
+    const unsorted = [
+      mustGet('australia-melbourne'), // UTC+11 on Dec 23
+      mustGet('us-new-york'),         // UTC-5
+      mustGet('nz-auckland'),         // UTC+13
+      mustGet('uk-london'),           // UTC+0
+      mustGet('us-los-angeles'),      // UTC-8
+      mustGet('utc'),                 // UTC+0
+      mustGet('india-bengaluru'),     // UTC+5:30
+    ];
+
+    const sorted = sortLocationsByTimezone(unsorted, '2026-12-23');
+    expect(sorted.map((l) => l.id)).toEqual([
+      'us-los-angeles',
+      'us-new-york',
+      'utc',
+      'uk-london',
+      'india-bengaluru',
+      'australia-melbourne',
+      'nz-auckland',
+    ]);
   });
 });

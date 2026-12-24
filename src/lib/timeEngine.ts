@@ -74,6 +74,7 @@ export function shiftIsoDate(dateIso: string, deltaDays: number): string {
 export function getLocationOffsetPreview(location: LocationEntry, dateIso: string): {
   abbr: string;
   offsetLabel: string;
+  offsetMinutes: number;
   isInDST: boolean;
 } {
   const dt = DateTime.fromISO(`${dateIso}T12:00:00`, { zone: location.timeZone });
@@ -81,8 +82,71 @@ export function getLocationOffsetPreview(location: LocationEntry, dateIso: strin
   return {
     abbr: getZoneAbbreviation(validDt, location.timeZone),
     offsetLabel: formatUtcOffset(validDt.offset),
+    offsetMinutes: validDt.offset,
     isInDST: validDt.isInDST,
   };
+}
+
+/**
+ * Sorts locations by UTC offset ascending (west to east: UTC-12 ... UTC ... UTC+14)
+ * for the selected date, with raw UTC first among UTC+0 entries and city name as tie-breaker.
+ */
+export function sortLocationsByTimezone(
+  locations: LocationEntry[],
+  dateIso: string
+): LocationEntry[] {
+  const offsetMap = new Map<string, number>();
+  for (const loc of locations) {
+    offsetMap.set(loc.id, getLocationOffsetPreview(loc, dateIso).offsetMinutes);
+  }
+  return [...locations].sort((a, b) => {
+    const offA = offsetMap.get(a.id) ?? 0;
+    const offB = offsetMap.get(b.id) ?? 0;
+    if (offA !== offB) return offA - offB;
+    if (a.id === 'utc' && b.id !== 'utc') return -1;
+    if (b.id === 'utc' && a.id !== 'utc') return 1;
+    return a.city.localeCompare(b.city);
+  });
+}
+
+/**
+ * Returns a stable signature for a timezone's effective UTC offset & DST behavior
+ * across the reference year (Jan 1 and Jul 1 offsets).
+ * Two cities with the same signature (e.g. Los Angeles & San Francisco, Melbourne & Sydney,
+ * Paris & Berlin, New York & Toronto) share the same timezone schedule.
+ */
+export function getTimezoneSignature(timeZone: string, year = 2026): string {
+  const jan = DateTime.utc(year, 1, 1, 12, 0).setZone(timeZone);
+  const jul = DateTime.utc(year, 7, 1, 12, 0).setZone(timeZone);
+  return `${jan.offset}:${jul.offset}:${jan.isInDST ? 1 : 0}:${jul.isInDST ? 1 : 0}`;
+}
+
+/**
+ * Deduplicates locations so each unique timezone appears only once in dropdown menus.
+ * Priority order: `priorityIds` (e.g., active selection / starter cities) first,
+ * then original list order.
+ */
+export function deduplicateLocationsByTimezone(
+  locations: LocationEntry[],
+  priorityIds: string[] = [],
+  year = 2026
+): LocationEntry[] {
+  const prioritySet = new Set(priorityIds.filter(Boolean));
+  const prioritized = [
+    ...locations.filter((loc) => prioritySet.has(loc.id)),
+    ...locations.filter((loc) => !prioritySet.has(loc.id)),
+  ];
+
+  const seenSignatures = new Set<string>();
+  const kept: LocationEntry[] = [];
+  for (const loc of prioritized) {
+    const sig = getTimezoneSignature(loc.timeZone, year);
+    if (!seenSignatures.has(sig)) {
+      seenSignatures.add(sig);
+      kept.push(loc);
+    }
+  }
+  return kept;
 }
 
 export function generateTimetable(

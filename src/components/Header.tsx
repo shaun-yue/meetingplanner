@@ -1,60 +1,262 @@
-import { Bookmark, Globe, Moon, Settings, Sun } from 'lucide-react';
-import type { PlannerStep } from '../hooks/usePlannerStore';
-import type { ThemeMode } from '../types/planner';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bookmark,
+  Globe,
+  Moon,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
+import { formatLocationLabel } from '../data/locations';
+import { getLocationOffsetPreview, sortLocationsByTimezone } from '../lib/timeEngine';
+import type { LocationEntry, ThemeMode, TimeFormat, TimezonePreset } from '../types/planner';
 
 interface HeaderProps {
-  step: PlannerStep;
   theme: ThemeMode;
-  enabledCityCount: number;
+  dateIso: string;
+  enabledLocations: LocationEntry[];
+  activeLocationIds: string[];
   presetCount: number;
+  presets: TimezonePreset[];
+  matchingPresetId: string | null;
+  timeFormat: TimeFormat;
+  showUtcColumn: boolean;
+  onAddLocation: (locationId: string) => void;
+  onApplyPreset: (presetId: string) => void;
+  onChangeTimeFormat: (fmt: TimeFormat) => void;
+  onToggleUtcColumn: (show: boolean) => void;
   onToggleTheme: () => void;
-  onGoToSetup: () => void;
+  onOpenModify: () => void;
   onOpenPresets: () => void;
   onOpenSettings: () => void;
 }
 
 export function Header({
-  step,
   theme,
-  enabledCityCount,
+  dateIso,
+  enabledLocations,
+  activeLocationIds,
   presetCount,
+  presets,
+  matchingPresetId,
+  timeFormat,
+  showUtcColumn,
+  onAddLocation,
+  onApplyPreset,
+  onChangeTimeFormat,
+  onToggleUtcColumn,
   onToggleTheme,
-  onGoToSetup,
+  onOpenModify,
   onOpenPresets,
   onOpenSettings,
 }: HeaderProps) {
-  return (
-    <header className="border-b border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <button
-          type="button"
-          onClick={onGoToSetup}
-          className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-85 cursor-pointer"
-        >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1d5b96] text-white shadow-xs dark:bg-sky-600">
-            <Globe className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-tight">
-              World Clock Meeting Planner
-            </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {step === 'setup'
-                ? 'Step 1 of 2 — Select date & locations'
-                : 'Step 2 of 2 — Compare 24-hour timetable'}
-            </p>
-          </div>
-        </button>
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [addSearch, setAddSearch] = useState('');
+  const addPopoverRef = useRef<HTMLDivElement | null>(null);
 
-        <div className="flex items-center gap-2">
+  useEffect(() => {
+    if (!isAddOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (addPopoverRef.current && !addPopoverRef.current.contains(e.target as Node)) {
+        setIsAddOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAddOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAddOpen]);
+
+  const activeSet = useMemo(() => new Set(activeLocationIds), [activeLocationIds]);
+  const canAddMore = activeLocationIds.length < 12;
+
+  const availableLocations = useMemo(() => {
+    const remaining = enabledLocations.filter((loc) => !activeSet.has(loc.id));
+    const sorted = sortLocationsByTimezone(remaining, dateIso);
+    const q = addSearch.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter((loc) => {
+      const preview = getLocationOffsetPreview(loc, dateIso);
+      const haystack = `${loc.city} ${loc.region ?? ''} ${loc.country} ${loc.timeZone} ${preview.offsetLabel} ${preview.abbr}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [enabledLocations, activeSet, dateIso, addSearch]);
+
+  return (
+    <header className="border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-neutral-100 dark:border dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
+            <Globe className="h-4 w-4" />
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenModify}
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400" />
+            Modify Locations / Date
+          </button>
+
+          {/* Quick Add Timezone Popover */}
+          <div className="relative" ref={addPopoverRef}>
+            <button
+              type="button"
+              disabled={!canAddMore}
+              onClick={() => {
+                setAddSearch('');
+                setIsAddOpen((v) => !v);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-40 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400" />
+              Add Timezone
+            </button>
+
+            {isAddOpen && (
+              <div className="absolute left-0 top-full z-40 mt-1.5 w-80 overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+                <div className="border-b border-neutral-200 p-2 dark:border-neutral-800">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+                    <input
+                      type="text"
+                      value={addSearch}
+                      onChange={(e) => setAddSearch(e.target.value)}
+                      placeholder="Filter timezones or cities..."
+                      className="w-full rounded-md border border-neutral-300 bg-neutral-50 py-1.5 pl-8 pr-2.5 text-xs text-neutral-900 focus:border-neutral-500 focus:bg-white focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400"
+                      autoFocus
+                    />
+                  </div>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto py-1">
+                  {availableLocations.length === 0 ? (
+                    <div className="px-3 py-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
+                      {enabledLocations.length === activeLocationIds.length
+                        ? 'All enabled timezones are already on the timetable.'
+                        : 'No matching timezones found.'}
+                    </div>
+                  ) : (
+                    <ul>
+                      {availableLocations.map((loc) => {
+                        const preview = getLocationOffsetPreview(loc, dateIso);
+                        return (
+                          <li key={loc.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onAddLocation(loc.id);
+                                setIsAddOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-neutral-800 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800 cursor-pointer"
+                            >
+                              <span className="truncate font-medium">
+                                {formatLocationLabel(loc)}
+                              </span>
+                              <span className="shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-600 tabular-nums dark:bg-neutral-800 dark:text-neutral-300">
+                                {preview.offsetLabel}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="border-t border-neutral-200 bg-neutral-50 px-3 py-1.5 dark:border-neutral-800 dark:bg-neutral-800/50">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddOpen(false);
+                      onOpenSettings();
+                    }}
+                    className="text-[11px] font-medium text-neutral-600 hover:text-neutral-950 hover:underline dark:text-neutral-400 dark:hover:text-neutral-100 cursor-pointer"
+                  >
+                    Manage available cities…
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {presets.length > 0 && (
+            <select
+              aria-label="Switch preset"
+              value={matchingPresetId ?? ''}
+              onChange={(e) => {
+                if (e.target.value) onApplyPreset(e.target.value);
+              }}
+              className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-700 focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-200 dark:focus:border-neutral-400"
+            >
+              <option value="" disabled>
+                Switch preset…
+              </option>
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.locationIds.length})
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="inline-flex items-center rounded-md border border-neutral-300 bg-neutral-100 p-0.5 text-xs font-semibold dark:border-neutral-700 dark:bg-neutral-950">
+            <button
+              type="button"
+              onClick={() => onChangeTimeFormat('24h')}
+              className={`rounded px-2 py-0.5 transition-colors cursor-pointer ${
+                timeFormat === '24h'
+                  ? 'bg-neutral-900 text-white shadow-2xs dark:bg-neutral-200 dark:text-neutral-950'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+              }`}
+            >
+              24h
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTimeFormat('12h')}
+              className={`rounded px-2 py-0.5 transition-colors cursor-pointer ${
+                timeFormat === '12h'
+                  ? 'bg-neutral-900 text-white shadow-2xs dark:bg-neutral-200 dark:text-neutral-950'
+                  : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+              }`}
+            >
+              12h
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onToggleUtcColumn(!showUtcColumn)}
+            className={`rounded-md border px-2 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+              showUtcColumn
+                ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-200 dark:bg-neutral-200 dark:text-neutral-950'
+                : 'border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700'
+            }`}
+          >
+            UTC
+          </button>
+
+          <span className="hidden h-4 w-px bg-neutral-300 dark:bg-neutral-700 sm:inline-block" />
+
           <button
             type="button"
             onClick={onOpenPresets}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700/80 cursor-pointer"
           >
-            <Bookmark className="h-4 w-4 text-[#1d5b96] dark:text-sky-400" />
+            <Bookmark className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400" />
             <span>Presets</span>
-            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+            <span className="rounded-full bg-neutral-200 px-1.5 py-0.2 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
               {presetCount}
             </span>
           </button>
@@ -62,12 +264,12 @@ export function Header({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200 dark:hover:bg-neutral-700/80 cursor-pointer"
           >
-            <Settings className="h-4 w-4 text-[#1d5b96] dark:text-sky-400" />
-            <span>Dropdown Cities</span>
-            <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-xs font-semibold text-[#1d5b96] dark:bg-sky-950 dark:text-sky-300">
-              {enabledCityCount}
+            <Settings className="h-3.5 w-3.5 text-neutral-500 dark:text-neutral-400" />
+            <span>Cities</span>
+            <span className="rounded-full bg-neutral-200 px-1.5 py-0.2 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200">
+              {enabledLocations.length}
             </span>
           </button>
 
@@ -76,9 +278,9 @@ export function Header({
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center justify-center rounded-md border border-neutral-300 bg-white p-1.5 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700/80 cursor-pointer"
           >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </button>
         </div>
       </div>
