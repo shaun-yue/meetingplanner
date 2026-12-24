@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   AlertTriangle,
   Briefcase,
@@ -39,7 +39,7 @@ function getCellStyle(band: CellBand): string {
     case 'shoulder':
       return 'bg-amber-100/85 text-amber-950 border-amber-200/80 group-hover:bg-amber-300/90 dark:bg-amber-950/55 dark:text-amber-100 dark:border-amber-900/50 dark:group-hover:bg-amber-800/80 dark:group-hover:text-white';
     case 'night':
-      return 'bg-rose-100/85 text-rose-950 border-rose-200/80 group-hover:bg-rose-300/85 dark:bg-rose-950/55 dark:text-rose-100 dark:border-rose-900/50 dark:group-hover:bg-rose-800/80 dark:group-hover:text-white';
+      return 'bg-rose-100/85 text-rose-950/75 border-rose-200/80 group-hover:bg-rose-300/85 group-hover:text-rose-950 dark:bg-rose-950/55 dark:text-rose-100/75 dark:border-rose-900/50 dark:group-hover:bg-rose-800/80 dark:group-hover:text-white';
   }
 }
 
@@ -51,7 +51,7 @@ function CellIcon({ band, isWeekend }: { band: CellBand; isWeekend: boolean }) {
   }
   if (band === 'night') {
     return (
-      <Moon className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400 dark:group-hover:text-rose-200" />
+      <Moon className="h-3.5 w-3.5 shrink-0 text-rose-700/75 group-hover:text-rose-800 dark:text-rose-400/75 dark:group-hover:text-rose-200" />
     );
   }
   if (isWeekend) {
@@ -64,7 +64,7 @@ function CellIcon({ band, isWeekend }: { band: CellBand; isWeekend: boolean }) {
   );
 }
 
-export function Timetable({
+export const Timetable = memo(function Timetable({
   dateIso,
   onChangeDate,
   locations,
@@ -80,14 +80,16 @@ export function Timetable({
     [dateIso, locations, enabledLocationSet]
   );
 
-  const allWorkingCount = useMemo(
-    () => timetable.rows.filter((r) => r.allWorking).length,
-    [timetable.rows]
-  );
-  const noNightCount = useMemo(
-    () => timetable.rows.filter((r) => r.noNight).length,
-    [timetable.rows]
-  );
+  const { allWorkingCount, noNightCount } = useMemo(() => {
+    let working = 0;
+    let waking = 0;
+    for (let i = 0; i < timetable.rows.length; i += 1) {
+      const row = timetable.rows[i];
+      if (row.allWorking) working += 1;
+      if (row.noNight) waking += 1;
+    }
+    return { allWorkingCount: working, noNightCount: waking };
+  }, [timetable.rows]);
 
   const anchorName = locations[0] ? formatLocationShort(locations[0]) : '';
   const canCloseLocation = locations.length > 1;
@@ -179,7 +181,7 @@ export function Timetable({
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
                         <span>
-                          {col.abbr === col.offsetLabel
+                          {/^GMT[+-]/i.test(col.abbr) || col.abbr === col.offsetLabel
                             ? col.offsetLabel
                             : `${col.abbr} · ${col.offsetLabel}`}
                         </span>
@@ -192,6 +194,17 @@ export function Timetable({
                           <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1 py-0 text-[9px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
                             <AlertTriangle className="h-2.5 w-2.5" />
                             {col.dstTransitionNote}
+                          </span>
+                        )}
+                        {!col.hasDstTransitionOnDate && col.upcomingDstChange && (
+                          <span
+                            title={`Daylight Saving Time ${col.upcomingDstChange.kind} on ${col.upcomingDstChange.dateShort} (${col.upcomingDstChange.deltaLabel}, in ${col.upcomingDstChange.daysUntil} ${col.upcomingDstChange.daysUntil === 1 ? 'day' : 'days'})`}
+                            className="inline-flex items-center gap-0.5 rounded border border-amber-300/70 bg-amber-100/90 px-1 py-0 text-[9px] font-semibold text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/70 dark:text-amber-300"
+                          >
+                            <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+                            {col.upcomingDstChange.kind === 'starts'
+                              ? `DST starts ${col.upcomingDstChange.daysUntil === 1 ? 'tomorrow' : col.upcomingDstChange.dateShort}`
+                              : `DST ends ${col.upcomingDstChange.daysUntil === 1 ? 'tomorrow' : col.upcomingDstChange.dateShort}`}
                           </span>
                         )}
                       </div>
@@ -381,4 +394,4 @@ export function Timetable({
       </div>
     </div>
   );
-}
+});

@@ -166,4 +166,35 @@ describe('timeEngine', () => {
       'nz-auckland',
     ]);
   });
+
+  it('notifies when DST starts or ends within 4 weeks (28 days) and stays silent outside that window', () => {
+    const locations = [
+      mustGet('australia-melbourne'), // DST ends 2026-04-05 (-1h)
+      mustGet('uk-london'),           // DST starts 2026-03-29 (+1h)
+      mustGet('japan-tokyo'),         // No DST
+    ];
+
+    // 2026-03-19: Melbourne ends in 17 days (Apr 5), London starts in 10 days (Mar 29), Tokyo none
+    const withinWindow = generateTimetable('2026-03-19', locations);
+    expect(withinWindow.columns[0].upcomingDstChange).toEqual({
+      kind: 'ends',
+      dateIso: '2026-04-05',
+      dateShort: 'Apr 5',
+      daysUntil: 17,
+      deltaLabel: '-1h',
+    });
+    expect(withinWindow.columns[1].upcomingDstChange).toEqual({
+      kind: 'starts',
+      dateIso: '2026-03-29',
+      dateShort: 'Mar 29',
+      daysUntil: 10,
+      deltaLabel: '+1h',
+    });
+    expect(withinWindow.columns[2].upcomingDstChange).toBeUndefined();
+
+    // 2026-02-20: > 28 days before both Melbourne (44d) and London (37d)
+    const outsideWindow = generateTimetable('2026-02-20', locations);
+    expect(outsideWindow.columns[0].upcomingDstChange).toBeUndefined();
+    expect(outsideWindow.columns[1].upcomingDstChange).toBeUndefined();
+  });
 });

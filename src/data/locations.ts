@@ -152,20 +152,43 @@ function inferContinentFromIana(ianaZone: string): Continent {
   }
 }
 
-function buildRawIanaLocations(): LocationEntry[] {
+const BUILTIN_LOCATION_MAP = new Map<string, LocationEntry>(
+  BUILTIN_LOCATIONS.map((loc) => [loc.id, loc])
+);
+
+let cachedRawIanaLocations: LocationEntry[] | null = null;
+let cachedRawIanaMap: Map<string, LocationEntry> | null = null;
+
+/**
+ * Lazily materializes all runtime IANA timezones only when needed
+ * (e.g., when browsing the "All IANA" tab or resolving a saved `iana:*` ID).
+ */
+export function getRawIanaLocations(): LocationEntry[] {
+  if (cachedRawIanaLocations !== null) {
+    return cachedRawIanaLocations;
+  }
+
   const intlWithSupported = Intl as typeof Intl & {
     supportedValuesOf?: (key: string) => string[];
   };
   if (typeof intlWithSupported.supportedValuesOf !== 'function') {
-    return [];
+    cachedRawIanaLocations = [];
+    cachedRawIanaMap = new Map();
+    return cachedRawIanaLocations;
   }
+
   try {
     const zones = intlWithSupported.supportedValuesOf('timeZone');
-    return zones.map((tz) => {
+    const entries: LocationEntry[] = new Array(zones.length);
+    const map = new Map<string, LocationEntry>();
+
+    for (let i = 0; i < zones.length; i += 1) {
+      const tz = zones[i];
       const parts = tz.split('/');
       const city = parts[parts.length - 1].replace(/_/g, ' ');
-      const region = parts.length > 2 ? parts.slice(1, -1).join(' / ').replace(/_/g, ' ') : undefined;
-      return {
+      const region =
+        parts.length > 2 ? parts.slice(1, -1).join(' / ').replace(/_/g, ' ') : undefined;
+      const entry: LocationEntry = {
         id: `iana:${tz}`,
         city,
         region,
@@ -174,22 +197,31 @@ function buildRawIanaLocations(): LocationEntry[] {
         timeZone: tz,
         isRawIana: true,
       };
-    });
+      entries[i] = entry;
+      map.set(entry.id, entry);
+    }
+
+    cachedRawIanaLocations = entries;
+    cachedRawIanaMap = map;
+    return entries;
   } catch {
-    return [];
+    cachedRawIanaLocations = [];
+    cachedRawIanaMap = new Map();
+    return cachedRawIanaLocations;
   }
 }
 
-export const RAW_IANA_LOCATIONS: LocationEntry[] = buildRawIanaLocations();
-
-export const ALL_LOCATIONS: LocationEntry[] = [...BUILTIN_LOCATIONS, ...RAW_IANA_LOCATIONS];
-
-const LOCATION_MAP = new Map<string, LocationEntry>(
-  ALL_LOCATIONS.map((loc) => [loc.id, loc])
-);
-
 export function getLocationById(id: string): LocationEntry | undefined {
-  return LOCATION_MAP.get(id);
+  const builtin = BUILTIN_LOCATION_MAP.get(id);
+  if (builtin) return builtin;
+
+  if (id.startsWith('iana:')) {
+    if (cachedRawIanaMap === null) {
+      getRawIanaLocations();
+    }
+    return cachedRawIanaMap?.get(id);
+  }
+  return undefined;
 }
 
 export function formatLocationLabel(loc: LocationEntry): string {
@@ -197,7 +229,7 @@ export function formatLocationLabel(loc: LocationEntry): string {
     return 'UTC — Coordinated Universal Time';
   }
   if (loc.isRawIana) {
-    return `${loc.timeZone}`;
+    return loc.timeZone;
   }
   if (loc.region) {
     return `${loc.city}, ${loc.region}, ${loc.country}`;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -12,8 +12,8 @@ import {
 import { MAJOR_HUB_LOCATION_IDS, STARTER_LOCATION_IDS } from '../data/defaults';
 import {
   BUILTIN_LOCATIONS,
-  RAW_IANA_LOCATIONS,
   formatLocationLabel,
+  getRawIanaLocations,
 } from '../data/locations';
 import { serializeConfigJson, validateAndParseConfig } from '../lib/storage';
 import { getLocationOffsetPreview } from '../lib/timeEngine';
@@ -55,6 +55,7 @@ export function SettingsModal({
   const [regionFilter, setRegionFilter] = useState<RegionFilter>('All');
   const [showEnabledOnly, setShowEnabledOnly] = useState(false);
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
 
   const [importText, setImportText] = useState('');
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
@@ -71,37 +72,39 @@ export function SettingsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  const sourceList = source === 'cities' ? BUILTIN_LOCATIONS : RAW_IANA_LOCATIONS;
+  const rawIanaLocations = useMemo(
+    () => (source === 'iana' ? getRawIanaLocations() : []),
+    [source]
+  );
 
-  const offsetCache = useMemo(() => {
-    const map = new Map<string, { abbr: string; offsetLabel: string }>();
-    for (const loc of sourceList) {
-      map.set(loc.id, getLocationOffsetPreview(loc, dateIso));
-    }
-    return map;
-  }, [sourceList, dateIso]);
+  const sourceList = source === 'cities' ? BUILTIN_LOCATIONS : rawIanaLocations;
 
-  const filteredLocations = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return sourceList.filter((loc) => {
-      if (regionFilter !== 'All' && loc.continent !== regionFilter) return false;
-      if (showEnabledOnly && !enabledLocationSet.has(loc.id)) return false;
-      if (!q) return true;
-
-      const offsetInfo = offsetCache.get(loc.id);
-      const haystack = [
+  const indexedSource = useMemo(() => {
+    return sourceList.map((loc) => {
+      const preview = getLocationOffsetPreview(loc, dateIso);
+      const searchText = [
         loc.city,
         loc.region ?? '',
         loc.country,
         loc.timeZone,
-        offsetInfo?.abbr ?? '',
-        offsetInfo?.offsetLabel ?? '',
+        preview.abbr,
+        preview.offsetLabel,
       ]
         .join(' ')
         .toLowerCase();
-      return haystack.includes(q);
+      return { loc, preview, searchText };
     });
-  }, [sourceList, regionFilter, showEnabledOnly, search, enabledLocationSet, offsetCache]);
+  }, [sourceList, dateIso]);
+
+  const filteredItems = useMemo(() => {
+    const q = deferredSearch.trim().toLowerCase();
+    return indexedSource.filter(({ loc, searchText }) => {
+      if (regionFilter !== 'All' && loc.continent !== regionFilter) return false;
+      if (showEnabledOnly && !enabledLocationSet.has(loc.id)) return false;
+      if (!q) return true;
+      return searchText.includes(q);
+    });
+  }, [indexedSource, regionFilter, showEnabledOnly, deferredSearch, enabledLocationSet]);
 
   const parsedImport = useMemo(() => {
     const trimmed = importText.trim();
@@ -121,12 +124,12 @@ export function SettingsModal({
 
   const handleEnableFiltered = () => {
     const next = new Set(config.enabledLocationIds);
-    for (const loc of filteredLocations) next.add(loc.id);
+    for (const { loc } of filteredItems) next.add(loc.id);
     onSetEnabledLocations(Array.from(next));
   };
 
   const handleDisableFiltered = () => {
-    const toRemove = new Set(filteredLocations.map((l) => l.id));
+    const toRemove = new Set(filteredItems.map(({ loc }) => loc.id));
     onSetEnabledLocations(config.enabledLocationIds.filter((id) => !toRemove.has(id)));
   };
 
@@ -275,7 +278,7 @@ export function SettingsModal({
                         : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-200'
                     }`}
                   >
-                    All IANA ({RAW_IANA_LOCATIONS.length})
+                    All IANA{source === 'iana' ? ` (${rawIanaLocations.length})` : ''}
                   </button>
                 </div>
               </div>
@@ -333,7 +336,7 @@ export function SettingsModal({
                   onClick={handleEnableFiltered}
                   className="font-medium text-neutral-700 hover:underline dark:text-neutral-300 cursor-pointer"
                 >
-                  Enable shown ({filteredLocations.length})
+                  Enable shown ({filteredItems.length})
                 </button>
                 <button
                   type="button"
@@ -354,15 +357,14 @@ export function SettingsModal({
 
             {/* Checklist */}
             <div className="flex-1 overflow-y-auto px-5 py-2">
-              {filteredLocations.length === 0 ? (
+              {filteredItems.length === 0 ? (
                 <div className="py-12 text-center text-sm text-neutral-500 dark:text-neutral-400">
                   No matching cities or timezones found. Try clearing your search or region filter.
                 </div>
               ) : (
                 <ul className="divide-y divide-neutral-100 dark:divide-neutral-800/80">
-                  {filteredLocations.map((loc) => {
+                  {filteredItems.map(({ loc, preview }) => {
                     const checked = enabledLocationSet.has(loc.id);
-                    const preview = offsetCache.get(loc.id);
                     return (
                       <li key={loc.id}>
                         <label className="flex items-center justify-between gap-3 py-2.5 px-2 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800/60 cursor-pointer">
@@ -383,13 +385,11 @@ export function SettingsModal({
                             </div>
                           </div>
 
-                          {preview && (
-                            <span className="shrink-0 rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600 tabular-nums dark:bg-neutral-800 dark:text-neutral-300">
-                              {preview.abbr === preview.offsetLabel
-                                ? preview.offsetLabel
-                                : `${preview.abbr} (${preview.offsetLabel})`}
-                            </span>
-                          )}
+                          <span className="shrink-0 rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600 tabular-nums dark:bg-neutral-800 dark:text-neutral-300">
+                            {preview.abbr === preview.offsetLabel
+                              ? preview.offsetLabel
+                              : `${preview.abbr} (${preview.offsetLabel})`}
+                          </span>
                         </label>
                       </li>
                     );

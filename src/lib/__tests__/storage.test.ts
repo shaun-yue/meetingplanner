@@ -63,4 +63,26 @@ describe('storage config validation & merging', () => {
     expect(merged.presets.some((p) => p.id === 'preset-new')).toBe(true);
     expect(merged.presets.some((p) => p.id === 'preset-starter')).toBe(true);
   });
+
+  it('resolves lazy raw iana:* location IDs during validation', () => {
+    const res = validateAndParseConfig({
+      schemaVersion: 1,
+      enabledLocationIds: ['iana:Pacific/Chatham', 'australia-melbourne'],
+      presets: [
+        {
+          id: 'p-iana',
+          name: 'Chatham',
+          locationIds: ['iana:Pacific/Chatham', 'australia-melbourne'],
+        },
+      ],
+      preferences: { timeFormat: '24h', showUtcColumn: false, theme: 'dark' },
+    });
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.config.enabledLocationIds).toContain('iana:Pacific/Chatham');
+      expect(res.config.presets[0].locationIds).toContain('iana:Pacific/Chatham');
+      expect(res.warnings).toHaveLength(0);
+    }
+  });
 });

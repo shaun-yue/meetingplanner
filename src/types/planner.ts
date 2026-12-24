@@ -34,6 +34,14 @@ export interface PlannerConfigV1 {
 
 export type CellBand = 'working' | 'shoulder' | 'night';
 
+export interface UpcomingDstChange {
+  kind: 'starts' | 'ends';
+  dateIso: string;
+  dateShort: string;
+  daysUntil: number;
+  deltaLabel: string;
+}
+
 export interface TimetableColumnMeta {
   location: LocationEntry;
   abbr: string;
@@ -42,6 +50,7 @@ export interface TimetableColumnMeta {
   isInDST: boolean;
   hasDstTransitionOnDate: boolean;
   dstTransitionNote?: string;
+  upcomingDstChange?: UpcomingDstChange;
   isOutsideCatalog: boolean;
 }
 

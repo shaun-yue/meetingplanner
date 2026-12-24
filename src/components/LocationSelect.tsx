@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { formatLocationLabel, getLocationById } from '../data/locations';
 import {
   deduplicateLocationsByTimezone,
@@ -16,7 +16,7 @@ interface LocationSelectProps {
   placeholder?: string;
 }
 
-export function LocationSelect({
+export const LocationSelect = memo(function LocationSelect({
   id,
   value,
   dateIso,
@@ -72,4 +72,4 @@ export function LocationSelect({
       ))}
     </select>
   );
-}
+});

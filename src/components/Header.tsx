@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Globe,
@@ -33,7 +33,7 @@ interface HeaderProps {
   onOpenSettings: () => void;
 }
 
-export function Header({
+export const Header = memo(function Header({
   theme,
   dateIso,
   enabledLocations,
@@ -78,6 +78,7 @@ export function Header({
   const canAddMore = activeLocationIds.length < 12;
 
   const availableLocations = useMemo(() => {
+    if (!isAddOpen) return [];
     const remaining = enabledLocations.filter((loc) => !activeSet.has(loc.id));
     const sorted = sortLocationsByTimezone(remaining, dateIso);
     const q = addSearch.trim().toLowerCase();
@@ -87,7 +88,7 @@ export function Header({
       const haystack = `${loc.city} ${loc.region ?? ''} ${loc.country} ${loc.timeZone} ${preview.offsetLabel} ${preview.abbr}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [enabledLocations, activeSet, dateIso, addSearch]);
+  }, [isAddOpen, enabledLocations, activeSet, dateIso, addSearch]);
 
   return (
     <header className="border-b border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
@@ -286,4 +287,4 @@ export function Header({
       </div>
     </header>
   );
-}
+});
